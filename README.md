@@ -50,6 +50,14 @@ Creators get a teal theme with a Creator badge, and a different tab bar: Dashboa
 
 Names follow the MVP outline (Lifter, Creator, Draft and publish, Free or paid, Platform fee, Creator payouts, Creator posts).
 
+## Body stats, weight log and strength charts
+
+Lifter onboarding has an "About you" step (gender, height, weight; imperial or metric, validated to sensible ranges). The values live in `profile` in localStorage and are editable later from Profile > Body stats. Existing saved states with no stats get defaults (prefer not to say, 175 cm, 75 kg) and show an "Add your stats" prompt.
+
+Profile also has a body weight log (table with change vs previous entry, add for today or a past date, delete) and a weight line chart, plus Epley estimated-1RM charts for bench, squat, deadlift and overhead press with a lift selector, recent top sets, and a form to log a set. Logged workout sets for matching exercises are included automatically.
+
+Weights are stored in kg, height in cm, lift entries in lb, and converted for display. A few weeks of clearly marked sample history are seeded so the charts are not empty. "Clear sample data" on Profile removes it (it is not re-seeded).
+
 ## Hosting under a sub-path
 
 Set VITE_BASE (for example /forgely-prototype/) before npm run build when hosting somewhere other than the domain root.

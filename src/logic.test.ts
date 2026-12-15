@@ -14,6 +14,11 @@ const profile: Profile = {
   allergies: [],
   bio: '',
   photosPrivate: true,
+  gender: 'na',
+  units: 'imperial',
+  heightCm: 175,
+  weightKg: 75,
+  bodyStatsSet: false,
 };
 
 const ember = programs.find((program) => program.id === 'ember');
@@ -51,3 +56,51 @@ assert.ok(breakfast);
 assert.equal(recipeForMeal(breakfast, { ...profile, diet: 'vegan' }).id, 'oats-vegan');
 
 console.log('logic tests passed');
+
+// ---- body stats ----
+import { cmToFtIn, epley, formatHeight, kgToLb, liftIdForName, parseBody, seedSample, switchFormUnits, weightRows } from './bodyStats';
+
+assert.equal(Math.round(epley(200, 5)), 233);
+assert.equal(epley(315, 1), 315);
+assert.deepEqual(cmToFtIn(175.26), { ft: 5, inch: 9 });
+assert.equal(formatHeight(175.26, 'imperial'), '5′ 9″');
+assert.equal(Math.round(kgToLb(75)), 165);
+
+const form = { gender: 'male' as const, units: 'imperial' as const, ft: '5', inch: '9', cm: '', wt: '170' };
+const ok = parseBody(form);
+assert.ok(ok.ok);
+if (ok.ok) {
+  assert.ok(Math.abs(ok.heightCm - 175.3) < 0.2);
+  assert.ok(Math.abs(ok.weightKg - 77.11) < 0.05);
+}
+assert.equal(parseBody({ ...form, wt: '20' }).ok, false);
+assert.equal(parseBody({ ...form, wt: '900' }).ok, false);
+assert.equal(parseBody({ ...form, ft: '2' }).ok, false);
+assert.equal(parseBody({ ...form, ft: '9' }).ok, false);
+assert.equal(parseBody({ ...form, inch: '12' }).ok, false);
+assert.equal(parseBody({ ...form, units: 'metric', cm: '175', wt: '80' }).ok, true);
+assert.equal(parseBody({ ...form, units: 'metric', cm: '90', wt: '80' }).ok, false);
+assert.equal(parseBody({ ...form, units: 'metric', cm: '175', wt: '400' }).ok, false);
+const metric = switchFormUnits(form, 'metric');
+assert.equal(metric.cm, '175');
+assert.equal(metric.wt, '77.1');
+
+const rows = weightRows([
+  { id: 'b', date: '2026-12-08', kg: 80 },
+  { id: 'a', date: '2026-12-01', kg: 81 },
+  { id: 'c', date: '2026-12-15', kg: 79.5 },
+]);
+assert.deepEqual(rows.map((row) => row.id), ['a', 'b', 'c']);
+assert.equal(rows[0]?.change, null);
+assert.equal(rows[1]?.change, -1);
+assert.equal(rows[2]?.change, -0.5);
+
+assert.equal(liftIdForName('Bench press'), 'bench');
+assert.equal(liftIdForName('Dumbbell bench press'), null);
+assert.equal(liftIdForName('Romanian deadlift'), null);
+assert.equal(liftIdForName('Overhead press'), 'ohp');
+const sample = seedSample('some', 75, new Date(2026, 11, 15));
+assert.equal(sample.weightLog.length, 6);
+assert.equal(sample.liftLog.length, 24);
+assert.ok(sample.weightLog.every((entry) => entry.sample && entry.date < '2026-12-15'));
+console.log('body stats tests passed');

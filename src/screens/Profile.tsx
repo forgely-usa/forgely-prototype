@@ -15,6 +15,7 @@ import {
 } from '../logic';
 import { useNav } from '../nav';
 import { SwitchRoleCard } from './Creator';
+import { StatsSections } from './BodyStats';
 import { useStore } from '../store';
 
 export function Profile() {
@@ -98,6 +99,7 @@ export function Profile() {
       ) : (
         <Empty title="Not following yet" body="Discover a program to fill Today." action={<Btn onClick={() => nav.tab('discover')}>Discover</Btn>} />
       )}
+      <StatsSections />
       <div className="section-head">
         <h2>Personal records</h2>
       </div>

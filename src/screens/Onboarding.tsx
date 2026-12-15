@@ -10,6 +10,8 @@ import {
   suggestPrograms,
 } from '../logic';
 import { useNav } from '../nav';
+import { formFromProfile, parseBody, type BodyForm } from '../bodyStats';
+import { BodyStatsFields } from './BodyStats';
 import { useStore } from '../store';
 import type { Diet, Equipment, Experience, Goal, Profile, Role } from '../types';
 
@@ -64,6 +66,8 @@ export function Onboarding() {
   const [equipment, setEquipment] = useState<Equipment>(state.profile.equipment);
   const [diet, setDiet] = useState<Diet>(state.profile.diet);
   const [allergies, setAllergies] = useState<string[]>(state.profile.allergies);
+  const [body, setBody] = useState<BodyForm>(() => formFromProfile(state.profile));
+  const bodyParsed = parseBody(body);
 
   const profile = (): Profile | null => {
     if (!goal || !experience || !role) return null;
@@ -78,6 +82,11 @@ export function Onboarding() {
       allergies,
       bio: state.profile.bio,
       photosPrivate: state.profile.photosPrivate,
+      gender: body.gender ?? state.profile.gender,
+      units: body.units,
+      heightCm: bodyParsed.ok ? bodyParsed.heightCm : state.profile.heightCm,
+      weightKg: bodyParsed.ok ? bodyParsed.weightKg : state.profile.weightKg,
+      bodyStatsSet: bodyParsed.ok && body.gender !== null,
     };
   };
 
@@ -85,19 +94,20 @@ export function Onboarding() {
     (step === 0 && name.trim().length > 0 && role) ||
     (step === 1 && goal) ||
     (step === 2 && experience) ||
-    step === 3 ||
-    step === 4;
+    (step === 3 && bodyParsed.ok && body.gender !== null) ||
+    step === 4 ||
+    step === 5;
 
   const next = () => {
     if (!ready) return;
-    if (step < 4) {
+    if (step < 5) {
       setStep(step + 1);
       return;
     }
     const nextProfile = profile();
     if (!nextProfile) return;
     onboard(nextProfile);
-    setStep(5);
+    setStep(6);
   };
 
   const saved = profile();
@@ -105,9 +115,9 @@ export function Onboarding() {
 
   return (
     <section className="onboard" data-screen="onboarding">
-      {step < 5 ? (
+      {step < 6 ? (
         <div className="step-pips" aria-hidden="true">
-          {Array.from({ length: 5 }, (_, index) => (
+          {Array.from({ length: 6 }, (_, index) => (
             <i key={index} className={index <= step ? 'on' : ''} />
           ))}
         </div>
@@ -162,6 +172,14 @@ export function Onboarding() {
         ) : null}
         {step === 3 ? (
           <>
+            <p className="kicker">About you</p>
+            <h1>Your starting stats.</h1>
+            <p className="lede">Used to track your weight and strength over time. Saved on this phone, and you can change them later in Profile.</p>
+            <BodyStatsFields form={body} onChange={setBody} />
+          </>
+        ) : null}
+        {step === 4 ? (
+          <>
             <p className="kicker">Schedule</p>
             <h1>Days you can train, and where.</h1>
             <div className="day-picks">
@@ -178,7 +196,7 @@ export function Onboarding() {
             </div>
           </>
         ) : null}
-        {step === 4 ? (
+        {step === 5 ? (
           <>
             <p className="kicker">Food</p>
             <h1>How should the meals show up?</h1>
@@ -206,7 +224,7 @@ export function Onboarding() {
             </div>
           </>
         ) : null}
-        {step === 5 && saved ? (
+        {step === 6 && saved ? (
           <>
             <p className="kicker">For you</p>
             <h1>Programs that fit.</h1>
@@ -228,7 +246,7 @@ export function Onboarding() {
           </>
         ) : null}
       </div>
-      {step < 5 ? (
+      {step < 6 ? (
         <div className="dock">
           {step > 0 ? (
             <Btn variant="ghost" onClick={() => setStep(step - 1)}>

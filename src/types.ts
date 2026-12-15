@@ -4,6 +4,13 @@ export type Equipment = 'full' | 'barbell' | 'home';
 export type Diet = 'any' | 'high-protein' | 'vegetarian' | 'vegan';
 export type Experience = 'new' | 'some' | 'advanced';
 export type Role = 'lifter' | 'creator';
+export type Gender = 'male' | 'female' | 'nonbinary' | 'na';
+export type Units = 'imperial' | 'metric';
+export type LiftId = 'bench' | 'squat' | 'deadlift' | 'ohp';
+
+export type WeightEntry = { id: string; date: string; kg: number; sample?: boolean };
+// Lift weights are stored in pounds, the unit the workout logger uses.
+export type LiftEntry = { id: string; lift: LiftId; date: string; weight: number; reps: number; sample?: boolean };
 
 export type Ingredient = {
   id: string;
@@ -174,6 +181,11 @@ export type Profile = {
   allergies: string[];
   bio: string;
   photosPrivate: boolean;
+  gender: Gender;
+  units: Units;
+  heightCm: number;
+  weightKg: number;
+  bodyStatsSet: boolean;
 };
 
 export type SetEntry = { weight: number; reps: number; done: boolean };
@@ -223,6 +235,9 @@ export type Persisted = {
   extraDrafts: Record<string, CreatorDraft>;
   creator: CreatorProfile;
   creatorSeeded: boolean;
+  weightLog: WeightEntry[];
+  liftLog: LiftEntry[];
+  statsSeeded: boolean;
 };
 
 export type Screen =

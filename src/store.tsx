@@ -1,11 +1,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { SEED_PROGRAM_ID, DRAFT_ID, blankDraft, defaultDraft, defaultMealPlan, seedDraft } from './data';
+import { DEFAULT_BODY, seedSample, todayStr, upsertWeight } from './bodyStats';
 import { defaultBio, getProgram, isMine, seedHistory, seedPrs, uid } from './logic';
 import type {
   Comment,
   CreatorDraft,
   CreatorProfile,
   Role,
+  LiftId,
+  Gender,
   FeedPost,
   Persisted,
   PR,
@@ -41,6 +44,11 @@ export function initialState(): Persisted {
       allergies: [],
       bio: '',
       photosPrivate: true,
+      gender: DEFAULT_BODY.gender,
+      units: DEFAULT_BODY.units,
+      heightCm: DEFAULT_BODY.heightCm,
+      weightKg: DEFAULT_BODY.weightKg,
+      bodyStatsSet: false,
     },
     activeProgramId: null,
     ownedIds: [],
@@ -64,6 +72,9 @@ export function initialState(): Persisted {
     extraDrafts: {},
     creator: defaultCreator(),
     creatorSeeded: false,
+    weightLog: [],
+    liftLog: [],
+    statsSeeded: false,
   };
 }
 
@@ -121,6 +132,9 @@ function loadState(): Persisted {
       extraDrafts: Object.fromEntries(Object.entries(parsed.extraDrafts ?? {}).map(([id, draft]) => [id, normalizeDraft(draft, base.draft)])),
       creator: { ...base.creator, ...(parsed.creator ?? {}) },
       creatorSeeded: parsed.creatorSeeded ?? false,
+      weightLog: Array.isArray(parsed.weightLog) ? parsed.weightLog : [],
+      liftLog: Array.isArray(parsed.liftLog) ? parsed.liftLog : [],
+      statsSeeded: parsed.statsSeeded ?? false,
       progressPhotos: parsed.progressPhotos ?? [],
       userPosts: parsed.userPosts ?? [],
       prs: parsed.prs ?? [],
@@ -141,6 +155,29 @@ function loadState(): Persisted {
   }
 }
 
+function seedFor(current: Persisted, profile: Profile) {
+  return seedSample(profile.experience, profile.weightKg || current.profile.weightKg);
+}
+
+function onboardStats(current: Persisted, profile: Profile): Pick<Persisted, 'weightLog' | 'liftLog' | 'statsSeeded'> {
+  let weightLog = current.weightLog;
+  let liftLog = current.liftLog;
+  let statsSeeded = current.statsSeeded;
+  if (!statsSeeded) {
+    const seed = seedFor(current, profile);
+    weightLog = [...weightLog, ...seed.weightLog];
+    liftLog = [...liftLog, ...seed.liftLog];
+    statsSeeded = true;
+  }
+  if (profile.bodyStatsSet) {
+    const real = weightLog.filter((entry) => !entry.sample).sort((a, b) => a.date.localeCompare(b.date));
+    const latest = real[real.length - 1];
+    if (!latest) weightLog = upsertWeight(weightLog, todayStr(), profile.weightKg, 'w-onboard');
+    else if (Math.abs(latest.kg - profile.weightKg) > 0.04) weightLog = upsertWeight(weightLog, todayStr(), profile.weightKg);
+  }
+  return { weightLog, liftLog, statsSeeded };
+}
+
 type StoreValue = {
   state: Persisted;
   toast: string | null;
@@ -149,6 +186,13 @@ type StoreValue = {
   notify: (message: string) => void;
   setCelebration: (value: Celebration | null) => void;
   onboard: (profile: Profile) => void;
+  setBody: (patch: { gender?: Gender; heightCm?: number; weightKg?: number }) => void;
+  addWeight: (date: string, kg: number) => void;
+  deleteWeight: (id: string) => void;
+  addLift: (lift: LiftId, date: string, weightLb: number, reps: number) => void;
+  deleteLift: (id: string) => void;
+  clearSampleStats: () => void;
+  seedStats: () => void;
   patchProfile: (patch: Partial<Profile>) => void;
   startProgram: (programId: string, price: number, weeks: number, purchase?: boolean) => void;
   setWeek: (week: number) => void;
@@ -225,7 +269,64 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           photosPrivate: current.onboarded ? current.profile.photosPrivate : true,
         },
         prs: [...current.prs.filter((pr) => !pr.id.startsWith('seed-')), ...seedPrs(profile.experience)],
+        ...onboardStats(current, profile),
       }));
+    },
+    setBody: (patch) => {
+      setState((current) => {
+        const profile = { ...current.profile, ...patch, bodyStatsSet: true };
+        const seed: Partial<ReturnType<typeof seedFor>> = current.statsSeeded ? {} : seedFor(current, profile);
+        let weightLog = [...current.weightLog, ...(seed.weightLog ?? [])];
+        if (patch.weightKg !== undefined && Math.abs(patch.weightKg - current.profile.weightKg) > 0.04 || !current.profile.bodyStatsSet) {
+          weightLog = upsertWeight(weightLog, todayStr(), profile.weightKg, weightLog.some((e) => !e.sample) ? undefined : 'w-onboard');
+        }
+        return { ...current, profile, weightLog, liftLog: [...current.liftLog, ...(seed.liftLog ?? [])], statsSeeded: true };
+      });
+    },
+    addWeight: (date, kg) => {
+      setState((current) => {
+        const weightLog = upsertWeight(current.weightLog, date, kg);
+        const latest = [...weightLog].sort((a, b) => a.date.localeCompare(b.date)).pop();
+        return {
+          ...current,
+          weightLog,
+          profile: latest ? { ...current.profile, weightKg: latest.kg } : current.profile,
+        };
+      });
+    },
+    deleteWeight: (id) => {
+      setState((current) => {
+        const weightLog = current.weightLog.filter((entry) => entry.id !== id);
+        const latest = [...weightLog].sort((a, b) => a.date.localeCompare(b.date)).pop();
+        return { ...current, weightLog, profile: latest ? { ...current.profile, weightKg: latest.kg } : current.profile };
+      });
+    },
+    addLift: (lift, date, weightLb, reps) => {
+      setState((current) => ({
+        ...current,
+        liftLog: [...current.liftLog, { id: uid('lift'), lift, date, weight: Math.round(weightLb * 10) / 10, reps }],
+      }));
+    },
+    deleteLift: (id) => setState((current) => ({ ...current, liftLog: current.liftLog.filter((entry) => entry.id !== id) })),
+    clearSampleStats: () => {
+      setState((current) => ({
+        ...current,
+        weightLog: current.weightLog.filter((entry) => !entry.sample),
+        liftLog: current.liftLog.filter((entry) => !entry.sample),
+        statsSeeded: true,
+      }));
+    },
+    seedStats: () => {
+      setState((current) => {
+        if (current.statsSeeded) return current;
+        const seed = seedFor(current, current.profile);
+        return {
+          ...current,
+          weightLog: [...current.weightLog, ...(seed.weightLog ?? [])],
+          liftLog: [...current.liftLog, ...(seed.liftLog ?? [])],
+          statsSeeded: true,
+        };
+      });
     },
     patchProfile: (patch) => setState((current) => ({ ...current, profile: { ...current.profile, ...patch } })),
     startProgram: (programId, price, weeks, purchase = false) => {
