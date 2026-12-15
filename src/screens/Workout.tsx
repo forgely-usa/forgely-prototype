@@ -21,7 +21,7 @@ import type { Exercise, FeedPost, SessionLog, TrainingDay } from '../types';
 export function Workout({ programId, week, dayIndex }: { programId: string; week: number; dayIndex: number }) {
   const store = useStore();
   const nav = useNav();
-  const program = getProgram(store.state.draft, store.state.profile.name, programId);
+  const program = getProgram(store.state, programId);
   const day = program?.days[dayIndex];
   const key = sessionKey(programId, week, dayIndex);
   const [until, setUntil] = useState<number | null>(null);

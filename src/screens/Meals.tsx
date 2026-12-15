@@ -19,7 +19,7 @@ export function Recipe({ recipeId }: { recipeId: string }) {
   }
   const servings = state.servings[recipe.id] ?? recipe.servings;
   const scale = servings / Math.max(1, recipe.servings);
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   return (
     <section className="screen" data-screen="recipe">
       <TopBar title={recipe.name} sub={`${recipe.minutes} min`} />
@@ -74,7 +74,7 @@ export function Recipe({ recipeId }: { recipeId: string }) {
 export function Grocery() {
   const { state, toggleGrocery, removeGrocery, addGrocery } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   const [draft, setDraft] = useState('');
   if (!program) {
     return (

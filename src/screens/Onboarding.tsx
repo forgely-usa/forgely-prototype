@@ -27,7 +27,15 @@ export function Splash() {
         </p>
       </div>
       <div className="splash-actions">
-        <Btn className="btn-full" onClick={() => nav.reset(state.onboarded ? { name: 'today' } : { name: 'onboarding' })}>
+        <Btn className="btn-full" onClick={() =>
+            nav.reset(
+              state.onboarded
+                ? state.profile.role === 'creator' && state.creator.setup
+                  ? { name: 'dashboard' }
+                  : { name: 'today' }
+                : { name: 'role' },
+            )
+          }>
           {state.onboarded ? 'Continue' : 'Get started'}
         </Btn>
         <p className="fine">
@@ -49,7 +57,7 @@ export function Onboarding() {
   const nav = useNav();
   const [step, setStep] = useState(0);
   const [name, setName] = useState(state.profile.name);
-  const [role, setRole] = useState<Role | null>(state.onboarded ? state.profile.role : null);
+  const role: Role = 'lifter';
   const [goal, setGoal] = useState<Goal | null>(state.onboarded ? state.profile.goal : null);
   const [experience, setExperience] = useState<Experience | null>(state.onboarded ? state.profile.experience : null);
   const [daysPerWeek, setDays] = useState(state.profile.daysPerWeek || 4);
@@ -122,11 +130,6 @@ export function Onboarding() {
                 }}
               />
             </label>
-            <p className="kicker">You’ll use Forgely as</p>
-            <div className="stack">
-              <Option title="Lifter" copy="Follow a program, log the work, shop the week." on={role === 'lifter'} onClick={() => setRole('lifter')} />
-              <Option title="Creator" copy="Package training and meals, and sell a program once." on={role === 'creator'} onClick={() => setRole('creator')} />
-            </div>
           </>
         ) : null}
         {step === 1 ? (

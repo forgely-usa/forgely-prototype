@@ -1,10 +1,12 @@
 import type {
   CreatorDraft,
   DraftExercise,
+  DraftSession,
   Exercise,
   FeedPost,
   Ingredient,
   MealSlot,
+  MealSlotName,
   Person,
   Program,
   Recipe,
@@ -1022,53 +1024,182 @@ export const exerciseLibrary: Omit<DraftExercise, 'id'>[] = [
   { name: 'Plank', cue: 'Ribs down, glutes on, breathe.', sets: 3, reps: '30 sec', restSec: 45 },
 ];
 
-export const defaultDraft: CreatorDraft = {
+export const SLOT_NAMES: MealSlotName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+
+export function defaultMealPlan(): string[][] {
+  return hearty('plan').map((day) => day.map((meal) => meal.recipeId));
+}
+
+export function blankSession(name = 'Day 1', focus = ''): DraftSession {
+  return { id: `sess-${Math.random().toString(36).slice(2, 8)}`, name, focus, exercises: [] };
+}
+
+export function blankDraft(overrides: Partial<CreatorDraft> = {}): CreatorDraft {
+  return {
+    title: '',
+    tagline: '',
+    description: '',
+    goal: 'muscle',
+    tags: [],
+    level: 'beginner',
+    weeks: 8,
+    daysPerWeek: 3,
+    equipment: 'full',
+    price: 0,
+    published: false,
+    freePreview: true,
+    discountCode: '',
+    sessions: [blankSession('Day 1', 'The first session.')],
+    mealPlan: defaultMealPlan(),
+    mealPrep: '',
+    recipeName: '',
+    recipeMinutes: 30,
+    recipeServings: 4,
+    recipeIngredients: '',
+    recipeSteps: '',
+    ...overrides,
+  };
+}
+
+export const defaultDraft: CreatorDraft = blankDraft({
   title: 'Hearth Block',
   tagline: 'Eight weeks of simple iron and meals you can repeat.',
   description:
-    'A full-body strength block with one session built out and a week of meals beside it. Publish when the rest of the days are as clear as day one.',
-  goal: 'muscle',
+    'A full-body strength block with a week of meals beside it. Publish when every session is as clear as day one.',
+  tags: ['muscle', 'beginner'],
   level: 'beginner',
   weeks: 8,
   daysPerWeek: 3,
-  equipment: 'full',
   price: 39,
-  published: false,
-  dayName: 'Full body A',
-  dayFocus: 'Squat, press, row, and a hinge.',
-  exercises: [
-    { id: 'draft-squat', name: 'Back squat', cue: 'Brace, sit between the hips, stand tall.', sets: 4, reps: '6–8', restSec: 150 },
-    { id: 'draft-bench', name: 'Bench press', cue: 'Feet planted. Bar touches the same line each rep.', sets: 4, reps: '6–8', restSec: 150 },
-    { id: 'draft-row', name: 'Barbell row', cue: 'Torso quiet. Pull the bar to the ribs.', sets: 3, reps: '8–10', restSec: 120 },
-    { id: 'draft-rdl', name: 'Romanian deadlift', cue: 'Hinge until the hamstrings catch.', sets: 3, reps: '8–10', restSec: 120 },
+  sessions: [
+    {
+      id: 'draft-sess-a',
+      name: 'Full body A',
+      focus: 'Squat, press, row, and a hinge.',
+      exercises: [
+        { id: 'draft-squat', name: 'Back squat', cue: 'Brace, sit between the hips, stand tall.', sets: 4, reps: '6–8', restSec: 150 },
+        { id: 'draft-bench', name: 'Bench press', cue: 'Feet planted. Bar touches the same line each rep.', sets: 4, reps: '6–8', restSec: 150 },
+        { id: 'draft-row', name: 'Barbell row', cue: 'Torso quiet. Pull the bar to the ribs.', sets: 3, reps: '8–10', restSec: 120 },
+        { id: 'draft-rdl', name: 'Romanian deadlift', cue: 'Hinge until the hamstrings catch.', sets: 3, reps: '8–10', restSec: 120 },
+      ],
+    },
+    {
+      id: 'draft-sess-b',
+      name: 'Full body B',
+      focus: 'Hinge, press, pull, and a single-leg finisher.',
+      exercises: [
+        { id: 'draft-dl', name: 'Deadlift', cue: 'Bar over the midfoot. Push the floor away.', sets: 3, reps: '5', restSec: 180 },
+        { id: 'draft-ohp', name: 'Overhead press', cue: 'Ribs down. Head through at the top.', sets: 3, reps: '6–8', restSec: 120 },
+        { id: 'draft-pd', name: 'Lat pulldown', cue: 'Chest tall. Pull toward the collar.', sets: 3, reps: '10–12', restSec: 90 },
+        { id: 'draft-lunge', name: 'Walking lunge', cue: 'Short step. Front heel stays heavy.', sets: 3, reps: '10', restSec: 75 },
+      ],
+    },
   ],
+  mealPrep: 'Sunday: roast the chicken and broccoli, cook the rice, and portion four bowls. Overnight oats for Monday through Wednesday.',
   recipeName: 'Sunday chicken bowls',
   recipeMinutes: 35,
   recipeServings: 4,
   recipeIngredients: '1.5 lb chicken breast\n2 cups jasmine rice\n1 lb broccoli\n2 tbsp tamari\n1 tbsp olive oil\n2 cloves garlic',
   recipeSteps: 'Heat the oven to 425°F.\nToss the chicken and broccoli with tamari, oil, and garlic. Roast until the chicken is cooked through.\nCook the rice. Slice the chicken and pack four bowls.',
+});
+
+export const SEED_PROGRAM_ID = 'cp-foundations';
+
+export function seedDraft(): CreatorDraft {
+  const ex = (id: string, name: string, cue: string, sets: number, reps: string, restSec: number): DraftExercise => ({ id, name, cue, sets, reps, restSec });
+  return blankDraft({
+    title: 'Iron Basics',
+    tagline: 'Six weeks to learn the big lifts and eat like you mean it.',
+    description: 'A starter strength program with three full-body sessions a week, simple meals, and a feed where beginners help each other. This sample program comes with creator mode.',
+    goal: 'strength',
+    tags: ['strength', 'beginner'],
+    level: 'beginner',
+    weeks: 6,
+    daysPerWeek: 3,
+    equipment: 'full',
+    price: 29,
+    published: true,
+    sessions: [
+      {
+        id: 'seed-a',
+        name: 'Basics A',
+        focus: 'Squat, bench, row.',
+        exercises: [
+          ex('seed-a1', 'Back squat', 'Brace, sit between the hips, stand tall.', 3, '5', 150),
+          ex('seed-a2', 'Bench press', 'Feet planted. Bar touches the same line each rep.', 3, '5', 150),
+          ex('seed-a3', 'Barbell row', 'Torso quiet. Pull the bar to the ribs.', 3, '8', 120),
+        ],
+      },
+      {
+        id: 'seed-b',
+        name: 'Basics B',
+        focus: 'Deadlift, press, pulldown.',
+        exercises: [
+          ex('seed-b1', 'Deadlift', 'Bar over the midfoot. Push the floor away.', 3, '5', 180),
+          ex('seed-b2', 'Overhead press', 'Ribs down. Head through at the top.', 3, '6–8', 120),
+          ex('seed-b3', 'Lat pulldown', 'Chest tall. Pull toward the collar.', 3, '10', 90),
+        ],
+      },
+    ],
+    mealPrep: 'Sunday: cook a big pot of lentil stew and a tray of chicken. Pack lunches for Monday to Thursday.',
+  });
+}
+
+const COVERS: { from: string; to: string }[] = [
+  { from: '#0f766e', to: '#0b1f22' },
+  { from: '#4338ca', to: '#141226' },
+  { from: '#a16207', to: '#1f170a' },
+  { from: '#be185d', to: '#220f1a' },
+  { from: '#1d4ed8', to: '#0c1626' },
+];
+
+function coverFor(id: string): { from: string; to: string } {
+  if (id === DRAFT_ID) return { from: '#9a3412', to: '#24120d' };
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COVERS[h % COVERS.length] ?? { from: '#0f766e', to: '#0b1f22' };
+}
+
+export const TRAIN_DAYS: Record<number, number[]> = {
+  1: [0],
+  2: [0, 3],
+  3: [0, 2, 4],
+  4: [0, 1, 3, 4],
+  5: [0, 1, 2, 3, 4],
+  6: [0, 1, 2, 3, 4, 5],
+  7: [0, 1, 2, 3, 4, 5, 6],
 };
 
-export function draftToProgram(draft: CreatorDraft, authorName: string): Program {
-  const today = (new Date().getDay() + 6) % 7;
-  const pattern = hearty('draft');
-  const built: Exercise[] = draft.exercises.map((exercise) => ({
-    id: exercise.id,
-    name: exercise.name,
-    cue: exercise.cue,
-    sets: Math.max(1, exercise.sets),
-    reps: exercise.reps,
-    restSec: exercise.restSec,
-    last: null,
-  }));
-  const days: TrainingDay[] = pattern.map((dayMeals, index) => {
-    if (index === today && built.length) {
-      return train(draft.dayName || 'Day 1', draft.dayFocus || 'The session in your studio.', 55, built, dayMeals);
+export function draftToProgram(id: string, draft: CreatorDraft, authorName: string): Program {
+  const trainDays = TRAIN_DAYS[Math.min(7, Math.max(1, draft.daysPerWeek))] ?? [0, 2, 4];
+  const sessions = draft.sessions.filter((session) => session.exercises.length > 0);
+  const slotKeys = ['b', 'l', 'd', 's'];
+  const days: TrainingDay[] = Array.from({ length: 7 }, (_, index) => {
+    const picks = draft.mealPlan[index] ?? [];
+    const dayMeals: MealSlot[] = SLOT_NAMES.map((slotName, slotIndex) => {
+      const wanted = picks[slotIndex];
+      const recipeId = wanted && recipesById[wanted] ? wanted : 'forge-oats';
+      return { id: `${id}-${index}-${slotKeys[slotIndex]}`, slot: slotName, recipeId };
+    });
+    const order = trainDays.indexOf(index);
+    const session = order >= 0 && sessions.length ? sessions[order % sessions.length] : undefined;
+    if (session) {
+      const built: Exercise[] = session.exercises.map((exercise) => ({
+        id: exercise.id,
+        name: exercise.name,
+        cue: exercise.note?.trim() ? `${exercise.cue} ${exercise.note.trim()}`.trim() : exercise.cue,
+        sets: Math.max(1, exercise.sets),
+        reps: exercise.reps,
+        restSec: exercise.restSec,
+        last: null,
+      }));
+      return train(session.name || `Day ${order + 1}`, session.focus || 'Today’s session.', Math.max(30, built.length * 12), built, dayMeals);
     }
-    return recover(index === 6 ? 'Prep day. The rest of the training week is still a draft.' : 'Not built yet. Meals are on the plan.', dayMeals);
+    const prep = draft.mealPrep.trim().split('\n')[0] ?? '';
+    return recover(index === 6 && prep ? prep : order >= 0 ? 'Session not built yet. Meals are on the plan.' : 'Recovery. Meals stay on plan.', dayMeals);
   });
   return {
-    id: DRAFT_ID,
+    id,
     title: draft.title.trim() || 'Untitled program',
     tagline: draft.tagline.trim() || `A draft from ${authorName || 'you'}.`,
     description: draft.description.trim() || `${authorName || 'You'} is still building this program.`,
@@ -1080,15 +1211,10 @@ export function draftToProgram(draft: CreatorDraft, authorName: string): Program
     equipment: draft.equipment,
     price: Math.max(0, draft.price),
     includes: includes(draft.weeks),
-    cover: { from: '#9a3412', to: '#24120d' },
+    cover: coverFor(id),
     days,
+    tags: draft.tags,
+    mealPrep: draft.mealPrep,
+    freePreview: draft.freePreview,
   };
-}
-
-export function studioMealLines(): { day: string; meals: string }[] {
-  const short = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return hearty('studio').map((day, index) => ({
-    day: short[index] ?? 'Day',
-    meals: day.map((meal) => recipesById[meal.recipeId]?.name ?? meal.recipeId).join(' · '),
-  }));
 }

@@ -1,6 +1,7 @@
 import { useEffect, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { usd } from './logic';
 import { useNav, TAB_SCREENS } from './nav';
+import { useStore } from './store';
 import type { Person, Program, TabName } from './types';
 
 type IconName =
@@ -19,7 +20,11 @@ type IconName =
   | 'chat'
   | 'more'
   | 'camera'
-  | 'play';
+  | 'play'
+  | 'chart'
+  | 'grid'
+  | 'coin'
+  | 'swap';
 
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   const props = {
@@ -138,9 +143,41 @@ export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
           <path d="m9 7 8 5-8 5V7Z" fill="currentColor" stroke="none" />
         </svg>
       );
+    case 'chart':
+      return (
+        <svg {...props}>
+          <path d="M5 19.5V11M10 19.5V5.5M15 19.5v-7M20 19.5V9" />
+        </svg>
+      );
+    case 'grid':
+      return (
+        <svg {...props}>
+          <rect x="4.5" y="4.5" width="6" height="6" rx="1.5" />
+          <rect x="13.5" y="4.5" width="6" height="6" rx="1.5" />
+          <rect x="4.5" y="13.5" width="6" height="6" rx="1.5" />
+          <rect x="13.5" y="13.5" width="6" height="6" rx="1.5" />
+        </svg>
+      );
+    case 'coin':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M14.6 9.4c-.4-.8-1.4-1.2-2.6-1.2-1.4 0-2.4.7-2.4 1.7 0 2.2 5 1 5 3.3 0 1-1 1.8-2.6 1.8-1.3 0-2.3-.5-2.7-1.4M12 6.8v1.4M12 15.8v1.4" />
+        </svg>
+      );
+    case 'swap':
+      return (
+        <svg {...props}>
+          <path d="M5 9h12l-3-3M19 15H7l3 3" />
+        </svg>
+      );
     default:
       return null;
   }
+}
+
+export function CreatorBadge({ small = false }: { small?: boolean }) {
+  return <span className={`badge-creator ${small ? 'small' : ''}`}>Creator</span>;
 }
 
 export function Logo({ size = 36 }: { size?: number }) {
@@ -201,13 +238,23 @@ const TABS: { id: TabName; label: string; icon: IconName }[] = [
   { id: 'profile', label: 'You', icon: 'user' },
 ];
 
+const CREATOR_TABS: { id: TabName; label: string; icon: IconName }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'chart' },
+  { id: 'programs', label: 'Programs', icon: 'grid' },
+  { id: 'feed', label: 'Community', icon: 'chat' },
+  { id: 'earnings', label: 'Earnings', icon: 'coin' },
+  { id: 'profile', label: 'Profile', icon: 'user' },
+];
+
 export function TabBar() {
   const nav = useNav();
+  const { state } = useStore();
   const root = nav.stack[0];
   const active = root && TAB_SCREENS.has(root.name) ? root.name : nav.screen.name;
+  const tabs = state.profile.role === 'creator' ? CREATOR_TABS : TABS;
   return (
-    <nav className="tabs" aria-label="Primary">
-      {TABS.map((tab) => (
+    <nav className={`tabs ${state.profile.role === 'creator' ? 'creator-tabs' : ''}`} aria-label="Primary">
+      {tabs.map((tab) => (
         <button
           key={tab.id}
           type="button"
@@ -326,7 +373,7 @@ export function PhotoButton({ label, onPick }: { label: string; onPick: (file: F
 export function Ring({ done, total }: { done: number; total: number }) {
   const turn = total === 0 ? 0 : Math.min(1, done / total) * 360;
   return (
-    <div className="ring" style={{ background: `conic-gradient(#ff6a2c ${turn}deg, #2c261f 0deg)` }} aria-hidden="true">
+    <div className="ring" style={{ background: `conic-gradient(var(--ember) ${turn}deg, var(--ring-track, #2c261f) 0deg)` }} aria-hidden="true">
       <span>
         {done}/{total}
       </span>

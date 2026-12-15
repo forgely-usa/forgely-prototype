@@ -17,7 +17,7 @@ type NavValue = {
 
 const NavContext = createContext<NavValue | null>(null);
 
-export const TAB_SCREENS = new Set<Screen['name']>(['today', 'discover', 'feed', 'grocery', 'profile', 'week']);
+export const TAB_SCREENS = new Set<Screen['name']>(['today', 'discover', 'feed', 'grocery', 'profile', 'week', 'dashboard', 'programs', 'earnings']);
 
 export function screenKey(screen: Screen): string {
   switch (screen.name) {
@@ -35,6 +35,8 @@ export function screenKey(screen: Screen): string {
       return `creator-${screen.creatorId}`;
     case 'post':
       return `post-${screen.postId}`;
+    case 'studio':
+      return `studio-${screen.programId ?? 'my-draft'}`;
     default:
       return screen.name;
   }
@@ -42,7 +44,9 @@ export function screenKey(screen: Screen): string {
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const { state } = useStore();
-  const [stack, setStack] = useState<Screen[]>(() => (state.onboarded ? [{ name: 'today' }] : [{ name: 'splash' }]));
+  const [stack, setStack] = useState<Screen[]>(() =>
+    state.onboarded ? [state.profile.role === 'creator' && state.creator.setup ? { name: 'dashboard' } : { name: 'today' }] : [{ name: 'splash' }],
+  );
   const [motion, setMotion] = useState<Motion>('fade');
 
   const value = useMemo<NavValue>(() => {

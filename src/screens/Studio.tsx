@@ -1,61 +1,117 @@
 import { useState } from 'react';
 import { Btn, Empty, Sheet, TopBar } from '../components';
-import { exerciseLibrary, studioMealLines } from '../data';
-import { EQUIPMENT_LABEL, GOAL_LABEL, LEVEL_LABEL, formatRest, payoutSplit, uid, usd } from '../logic';
+import { SPECIALTIES, goalFromTags } from '../creatorData';
+import { SLOT_NAMES, TRAIN_DAYS, blankSession, exerciseLibrary, recipes, recipesById } from '../data';
+import { EQUIPMENT_LABEL, LEVEL_LABEL, WEEKDAY_SHORT, draftById, formatRest, isMine, payoutSplit, uid, usd } from '../logic';
 import { useNav } from '../nav';
 import { useStore } from '../store';
-import type { Equipment, Goal, Level } from '../types';
+import type { CreatorDraft, DraftExercise, DraftSession, Equipment, Level } from '../types';
+import { MultiChips } from './Creator';
 
-export function Studio() {
-  const { state, patchDraft, patchDraftExercise, addDraftExercise, removeDraftExercise, setPublished, notify } = useStore();
+const REST_OPTIONS = [45, 60, 90, 120, 150, 180, 240];
+
+function clampInt(raw: string, min: number, max: number, fallback: number): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+export function Studio({ programId }: { programId: string }) {
+  const { state, updateDraft, setPublished, deleteProgram, notify } = useStore();
   const nav = useNav();
-  const draft = state.draft;
+  const draft = draftById(state, programId);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const meals = studioMealLines();
+  const [pick, setPick] = useState<{ day: number; slot: number } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  if (!draft) {
+    return (
+      <section className="screen" data-screen="studio">
+        <TopBar title="Program builder" />
+        <Empty title="Program not found" body="It may have been deleted." />
+      </section>
+    );
+  }
+  const edit = (fn: (current: CreatorDraft) => CreatorDraft) => updateDraft(programId, fn);
+  const patch = (value: Partial<CreatorDraft>) => edit((current) => ({ ...current, ...value }));
+  const session: DraftSession = draft.sessions.find((item) => item.id === activeId) ?? draft.sessions[0] ?? blankSession();
+  const setSession = (value: Partial<DraftSession>) =>
+    edit((current) => ({ ...current, sessions: current.sessions.map((item) => (item.id === session.id ? { ...item, ...value } : item)) }));
+  const setLift = (liftId: string, value: Partial<DraftExercise>) =>
+    setSession({ exercises: session.exercises.map((lift) => (lift.id === liftId ? { ...lift, ...value } : lift)) });
+  const addLift = (lift: Omit<DraftExercise, 'id'>) => setSession({ exercises: [...session.exercises, { ...lift, id: uid('lift') }] });
+  const options = state.creator.goals.length ? SPECIALTIES.filter((item) => state.creator.goals.includes(item.id)) : SPECIALTIES;
+  const split = payoutSplit(draft.price);
+  const trainDays = TRAIN_DAYS[Math.min(7, Math.max(1, draft.daysPerWeek))] ?? [];
+  const built = draft.sessions.filter((item) => item.exercises.length);
+  const schedule = trainDays
+    .map((day, index) => `${WEEKDAY_SHORT[day]} ${built.length ? (built[index % built.length]?.name ?? '') : '—'}`)
+    .join(' · ');
+
   const publish = () => {
-    if (!draft.title.trim() || !draft.exercises.length) {
+    if (!draft.title.trim() || !built.length) {
       notify('Add a title and at least one lift.');
       return;
     }
-    setPublished(!draft.published);
-    notify(draft.published ? 'Moved back to draft.' : 'Published to Discover.');
+    setPublished(!draft.published, programId);
+    notify(draft.published ? 'Moved back to draft. Hidden from Discover.' : 'Published. It’s in Discover now.');
   };
+
   return (
-    <section className="screen" data-screen="studio">
+    <section className="screen creator-screen" data-screen="studio">
       <TopBar
-        title="Studio"
+        title="Program builder"
         sub={draft.published ? 'Published' : 'Draft'}
         right={
-          <button type="button" className="text-link" onClick={() => nav.push({ name: 'program', programId: 'my-draft' })}>
+          <button type="button" className="text-link" onClick={() => nav.push({ name: 'program', programId })}>
             Preview
           </button>
         }
       />
-      <p className="lede">Build the program the way a lifter will meet it: the work, the week of meals, the recipe, and a price.</p>
+      <div className="card publish-card">
+        <label className="switch-row compact">
+          <span>
+            <strong>{draft.published ? 'Published' : 'Draft'}</strong>
+            <small className="block">{draft.published ? 'Showing in the athlete Discover list on this phone.' : 'Only you can see it. Publish to list it in Discover.'}</small>
+          </span>
+          <button type="button" className={`switch ${draft.published ? 'on' : ''}`} aria-pressed={draft.published} aria-label="Published" onClick={publish}>
+            <i />
+          </button>
+        </label>
+      </div>
+
+      <div className="section-head">
+        <h2>Basics</h2>
+      </div>
       <label className="field">
         <span>Title</span>
-        <input value={draft.title} maxLength={48} onChange={(event) => patchDraft({ title: event.target.value })} />
+        <input value={draft.title} maxLength={48} placeholder="Name your program" onChange={(event) => patch({ title: event.target.value })} />
       </label>
       <label className="field">
         <span>Tagline</span>
-        <input value={draft.tagline} maxLength={90} onChange={(event) => patchDraft({ tagline: event.target.value })} />
+        <input value={draft.tagline} maxLength={90} onChange={(event) => patch({ tagline: event.target.value })} />
       </label>
       <label className="field">
         <span>Description</span>
-        <textarea value={draft.description} maxLength={320} onChange={(event) => patchDraft({ description: event.target.value })} />
+        <textarea value={draft.description} maxLength={320} onChange={(event) => patch({ description: event.target.value })} />
       </label>
-      <p className="kicker">Goal</p>
-      <div className="chips wrap">
-        {(Object.keys(GOAL_LABEL) as Goal[]).map((goal) => (
-          <button key={goal} type="button" className={`chip ${draft.goal === goal ? 'on' : ''}`} onClick={() => patchDraft({ goal })}>
-            {GOAL_LABEL[goal]}
-          </button>
-        ))}
-      </div>
+      <p className="kicker">Goals this program targets</p>
+      <MultiChips
+        items={options}
+        value={draft.tags}
+        onChange={(tags) => patch({ tags, goal: goalFromTags(tags, draft.goal) })}
+      />
+      <p className="fine">
+        {state.creator.goals.length ? 'From your creator specialties. ' : ''}
+        <button type="button" className="text-link inline" onClick={() => nav.push({ name: 'creatorSettings' })}>
+          Edit specialties
+        </button>
+      </p>
       <p className="kicker">Level</p>
       <div className="chips wrap">
         {(Object.keys(LEVEL_LABEL) as Level[]).map((level) => (
-          <button key={level} type="button" className={`chip ${draft.level === level ? 'on' : ''}`} onClick={() => patchDraft({ level })}>
+          <button key={level} type="button" className={`chip ${draft.level === level ? 'on' : ''}`} onClick={() => patch({ level })}>
             {LEVEL_LABEL[level]}
           </button>
         ))}
@@ -63,127 +119,250 @@ export function Studio() {
       <p className="kicker">Equipment</p>
       <div className="chips wrap">
         {(Object.keys(EQUIPMENT_LABEL) as Equipment[]).map((equipment) => (
-          <button key={equipment} type="button" className={`chip ${draft.equipment === equipment ? 'on' : ''}`} onClick={() => patchDraft({ equipment })}>
+          <button key={equipment} type="button" className={`chip ${draft.equipment === equipment ? 'on' : ''}`} onClick={() => patch({ equipment })}>
             {EQUIPMENT_LABEL[equipment]}
           </button>
         ))}
       </div>
-      <div className="stat-row">
+      <div className="stat-row two">
         <label>
           <span>Weeks</span>
-          <input inputMode="numeric" aria-label="Weeks" value={draft.weeks} onChange={(event) => patchDraft({ weeks: clampInt(event.target.value, 1, 16, draft.weeks) })} />
+          <input inputMode="numeric" aria-label="Weeks" value={draft.weeks} onChange={(event) => patch({ weeks: clampInt(event.target.value, 1, 16, draft.weeks) })} />
         </label>
         <label>
-          <span>Days</span>
-          <input inputMode="numeric" aria-label="Days per week" value={draft.daysPerWeek} onChange={(event) => patchDraft({ daysPerWeek: clampInt(event.target.value, 2, 6, draft.daysPerWeek) })} />
+          <span>Days per week</span>
+          <input inputMode="numeric" aria-label="Days per week" value={draft.daysPerWeek} onChange={(event) => patch({ daysPerWeek: clampInt(event.target.value, 1, 7, draft.daysPerWeek) })} />
         </label>
       </div>
+
       <div className="section-head">
-        <h2>{draft.dayName || 'Day 1'}</h2>
-        <button type="button" className="text-link" onClick={() => setLibraryOpen(true)}>
-          Add lift
+        <h2>Training</h2>
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => {
+            const next = blankSession(`Day ${draft.sessions.length + 1}`, '');
+            patch({ sessions: [...draft.sessions, next] });
+            setActiveId(next.id);
+          }}
+        >
+          Add session
         </button>
+      </div>
+      <p className="fine">Week plan: {schedule || 'add a session'}</p>
+      <div className="chips wrap">
+        {draft.sessions.map((item) => (
+          <button key={item.id} type="button" className={`chip ${item.id === session.id ? 'on' : ''}`} aria-pressed={item.id === session.id} onClick={() => setActiveId(item.id)}>
+            {item.name || 'Session'}
+          </button>
+        ))}
       </div>
       <label className="field">
         <span>Session name</span>
-        <input value={draft.dayName} onChange={(event) => patchDraft({ dayName: event.target.value })} />
+        <input value={session.name} onChange={(event) => setSession({ name: event.target.value })} />
       </label>
       <label className="field">
         <span>Focus</span>
-        <input value={draft.dayFocus} onChange={(event) => patchDraft({ dayFocus: event.target.value })} />
+        <input value={session.focus} onChange={(event) => setSession({ focus: event.target.value })} />
       </label>
       <div className="stack">
-        {draft.exercises.map((exercise) => (
+        {session.exercises.map((exercise, index) => (
           <article key={exercise.id} className="card lift-edit">
-            <input aria-label="Lift name" value={exercise.name} onChange={(event) => patchDraftExercise(exercise.id, { name: event.target.value })} />
-            <p className="cue">{exercise.cue}</p>
+            <div className="between">
+              <input aria-label="Lift name" value={exercise.name} onChange={(event) => setLift(exercise.id, { name: event.target.value })} />
+              <span className="lift-order">
+                <button
+                  type="button"
+                  className="icon-mini"
+                  aria-label="Move up"
+                  disabled={index === 0}
+                  onClick={() => {
+                    const next = [...session.exercises];
+                    const [moved] = next.splice(index, 1);
+                    if (moved) next.splice(index - 1, 0, moved);
+                    setSession({ exercises: next });
+                  }}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="icon-mini"
+                  aria-label="Move down"
+                  disabled={index === session.exercises.length - 1}
+                  onClick={() => {
+                    const next = [...session.exercises];
+                    const [moved] = next.splice(index, 1);
+                    if (moved) next.splice(index + 1, 0, moved);
+                    setSession({ exercises: next });
+                  }}
+                >
+                  ↓
+                </button>
+              </span>
+            </div>
+            <input aria-label="Form cue" className="cue-input" placeholder="Short form cue" value={exercise.cue} onChange={(event) => setLift(exercise.id, { cue: event.target.value })} />
             <div className="edit-row">
               <label>
                 Sets
-                <input inputMode="numeric" value={exercise.sets} onChange={(event) => patchDraftExercise(exercise.id, { sets: clampInt(event.target.value, 1, 8, exercise.sets) })} />
+                <input inputMode="numeric" value={exercise.sets} onChange={(event) => setLift(exercise.id, { sets: clampInt(event.target.value, 1, 10, exercise.sets) })} />
               </label>
               <label>
                 Reps
-                <input value={exercise.reps} onChange={(event) => patchDraftExercise(exercise.id, { reps: event.target.value })} />
+                <input value={exercise.reps} onChange={(event) => setLift(exercise.id, { reps: event.target.value })} />
               </label>
-              <span>{formatRest(exercise.restSec)}</span>
+              <label>
+                Rest
+                <select aria-label="Rest" value={exercise.restSec} onChange={(event) => setLift(exercise.id, { restSec: Number(event.target.value) })}>
+                  {(REST_OPTIONS.includes(exercise.restSec) ? REST_OPTIONS : [...REST_OPTIONS, exercise.restSec].sort((a, b) => a - b)).map((sec) => (
+                    <option key={sec} value={sec}>
+                      {formatRest(sec)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <button type="button" className="text-link" onClick={() => removeDraftExercise(exercise.id)}>
+            <input aria-label="Target or note" className="cue-input" placeholder="Target weight or effort, e.g. RPE 8" value={exercise.note ?? ''} onChange={(event) => setLift(exercise.id, { note: event.target.value })} />
+            <button type="button" className="text-link" onClick={() => setSession({ exercises: session.exercises.filter((lift) => lift.id !== exercise.id) })}>
               Remove
             </button>
           </article>
         ))}
-        {!draft.exercises.length ? <Empty title="No lifts yet" body="Add one from the library." /> : null}
+        {!session.exercises.length ? <Empty title="No lifts yet" body="Add one from the library or write your own." /> : null}
       </div>
+      <div className="inline-actions wrapped">
+        <Btn variant="ghost" onClick={() => setLibraryOpen(true)}>
+          Add from library
+        </Btn>
+        <Btn
+          variant="ghost"
+          onClick={() => addLift({ name: 'New lift', cue: '', sets: 3, reps: '8–10', restSec: 90 })}
+        >
+          Custom lift
+        </Btn>
+        {draft.sessions.length > 1 ? (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              patch({ sessions: draft.sessions.filter((item) => item.id !== session.id) });
+              setActiveId(null);
+            }}
+          >
+            Remove session
+          </button>
+        ) : null}
+      </div>
+
       <div className="section-head">
-        <h2>Week of meals</h2>
+        <h2>Meals</h2>
       </div>
-      <p className="fine">A sample week linked to recipes. The full editor for every day can wait; this is the shape of the plan.</p>
+      <p className="fine">Tap a meal to swap the recipe. Lifters see this plan next to the training and get a grocery list from it.</p>
       <div className="stack tight">
-        {meals.map((line) => (
-          <div key={line.day} className="line-item column">
-            <strong>{line.day}</strong>
-            <span>{line.meals}</span>
+        {WEEKDAY_SHORT.map((day, dayIndex) => (
+          <div key={day} className="meal-day">
+            <strong>{day}</strong>
+            <div className="meal-slots">
+              {SLOT_NAMES.map((slot, slotIndex) => {
+                const id = draft.mealPlan[dayIndex]?.[slotIndex];
+                return (
+                  <button key={slot} type="button" className="meal-slot" onClick={() => setPick({ day: dayIndex, slot: slotIndex })}>
+                    <small>{slot}</small>
+                    <span>{(id && recipesById[id]?.name) || 'Pick a recipe'}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ))}
       </div>
+      <label className="field">
+        <span>Meal prep notes</span>
+        <textarea
+          value={draft.mealPrep}
+          placeholder="What to cook on prep day for the week"
+          onChange={(event) => patch({ mealPrep: event.target.value })}
+        />
+      </label>
       <div className="section-head">
-        <h2>Recipe</h2>
+        <h2>Your recipe</h2>
       </div>
       <label className="field">
         <span>Name</span>
-        <input value={draft.recipeName} onChange={(event) => patchDraft({ recipeName: event.target.value })} />
+        <input value={draft.recipeName} onChange={(event) => patch({ recipeName: event.target.value })} />
       </label>
-      <div className="stat-row">
+      <div className="stat-row two">
         <label>
           <span>Minutes</span>
-          <input inputMode="numeric" aria-label="Recipe minutes" value={draft.recipeMinutes} onChange={(event) => patchDraft({ recipeMinutes: clampInt(event.target.value, 1, 180, draft.recipeMinutes) })} />
+          <input inputMode="numeric" aria-label="Recipe minutes" value={draft.recipeMinutes} onChange={(event) => patch({ recipeMinutes: clampInt(event.target.value, 1, 180, draft.recipeMinutes) })} />
         </label>
         <label>
           <span>Servings</span>
-          <input inputMode="numeric" aria-label="Recipe servings" value={draft.recipeServings} onChange={(event) => patchDraft({ recipeServings: clampInt(event.target.value, 1, 12, draft.recipeServings) })} />
+          <input inputMode="numeric" aria-label="Recipe servings" value={draft.recipeServings} onChange={(event) => patch({ recipeServings: clampInt(event.target.value, 1, 12, draft.recipeServings) })} />
         </label>
       </div>
       <label className="field">
         <span>Ingredients</span>
-        <textarea value={draft.recipeIngredients} onChange={(event) => patchDraft({ recipeIngredients: event.target.value })} />
+        <textarea value={draft.recipeIngredients} onChange={(event) => patch({ recipeIngredients: event.target.value })} />
       </label>
       <label className="field">
         <span>Steps</span>
-        <textarea value={draft.recipeSteps} onChange={(event) => patchDraft({ recipeSteps: event.target.value })} />
+        <textarea value={draft.recipeSteps} onChange={(event) => patch({ recipeSteps: event.target.value })} />
       </label>
+      <p className="fine">Your own recipes are saved with the program as notes. The meal plan above uses the shared recipe library in this prototype.</p>
+
       <div className="section-head">
         <h2>Price</h2>
       </div>
-      <div className="seg">
-        <button type="button" className={draft.price === 0 ? 'on' : ''} onClick={() => patchDraft({ price: 0 })}>
+      <div className="seg two">
+        <button type="button" className={draft.price === 0 ? 'on' : ''} onClick={() => patch({ price: 0 })}>
           Free
         </button>
-        <button type="button" className={draft.price > 0 ? 'on' : ''} onClick={() => patchDraft({ price: draft.price > 0 ? draft.price : 39 })}>
+        <button type="button" className={draft.price > 0 ? 'on' : ''} onClick={() => patch({ price: draft.price > 0 ? draft.price : 39 })}>
           Paid
         </button>
       </div>
       {draft.price > 0 ? (
         <>
           <label className="field">
-            <span>One-time price</span>
-            <input inputMode="decimal" aria-label="Price" value={draft.price} onChange={(event) => patchDraft({ price: clampInt(event.target.value, 1, 500, draft.price) })} />
+            <span>One-time price (USD)</span>
+            <input inputMode="decimal" aria-label="Price" value={draft.price} onChange={(event) => patch({ price: clampInt(event.target.value, 1, 500, draft.price) })} />
           </label>
           <p className="fine">
-            Forgely keeps {usd(payoutSplit(draft.price).fee)}. You earn {usd(payoutSplit(draft.price).creator)}.
+            Forgely keeps {usd(split.fee)} (20%). You earn {usd(split.creator)} per sale.
           </p>
+          <label className="switch-row">
+            <span>
+              Free preview of week 1
+              <small className="block">Lets lifters look inside before they buy.</small>
+            </span>
+            <button type="button" className={`switch ${draft.freePreview ? 'on' : ''}`} aria-pressed={draft.freePreview} aria-label="Free preview of week 1" onClick={() => patch({ freePreview: !draft.freePreview })}>
+              <i />
+            </button>
+          </label>
+          <label className="field">
+            <span>Discount code (optional)</span>
+            <input value={draft.discountCode} placeholder="e.g. FIRSTWEEK" autoCapitalize="characters" onChange={(event) => patch({ discountCode: event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
+          </label>
         </>
       ) : (
         <p className="fine">Free programs can be published by any lifter.</p>
       )}
+
       <div className="stack">
         <Btn className="btn-full" onClick={publish}>
-          {draft.published ? 'Unpublish' : 'Publish'}
+          {draft.published ? 'Unpublish' : 'Publish to Discover'}
         </Btn>
-        <Btn variant="ghost" className="btn-full" onClick={() => nav.push({ name: 'program', programId: 'my-draft' })}>
+        <Btn variant="ghost" className="btn-full" onClick={() => nav.push({ name: 'program', programId })}>
           Preview as a lifter
         </Btn>
+        {programId !== 'my-draft' && isMine(state, programId) ? (
+          <Btn variant="danger" className="btn-full" onClick={() => setConfirmDelete(true)}>
+            Delete program
+          </Btn>
+        ) : null}
       </div>
+
       {libraryOpen ? (
         <Sheet title="Exercise library" onClose={() => setLibraryOpen(false)}>
           <div className="stack tight">
@@ -193,7 +372,7 @@ export function Studio() {
                 type="button"
                 className="line-item"
                 onClick={() => {
-                  addDraftExercise({ ...exercise, id: uid('lift') });
+                  addLift(exercise);
                   setLibraryOpen(false);
                 }}
               >
@@ -206,52 +385,53 @@ export function Studio() {
           </div>
         </Sheet>
       ) : null}
+      {pick ? (
+        <Sheet title={`${WEEKDAY_SHORT[pick.day]} · ${SLOT_NAMES[pick.slot]}`} onClose={() => setPick(null)}>
+          <div className="stack tight">
+            {recipes.map((recipe) => (
+              <button
+                key={recipe.id}
+                type="button"
+                className={`line-item ${draft.mealPlan[pick.day]?.[pick.slot] === recipe.id ? 'picked' : ''}`}
+                onClick={() => {
+                  edit((current) => ({
+                    ...current,
+                    mealPlan: current.mealPlan.map((day, dayIndex) =>
+                      dayIndex === pick.day ? day.map((value, slotIndex) => (slotIndex === pick.slot ? recipe.id : value)) : day,
+                    ),
+                  }));
+                  setPick(null);
+                }}
+              >
+                <strong>{recipe.name}</strong>
+                <span>
+                  {recipe.minutes} min · {recipe.protein} g protein
+                </span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      ) : null}
+      {confirmDelete ? (
+        <Sheet title="Delete this program?" onClose={() => setConfirmDelete(false)}>
+          <p className="fine">It disappears from Discover and your studio on this phone.</p>
+          <Btn
+            variant="danger"
+            className="btn-full"
+            onClick={() => {
+              deleteProgram(programId);
+              notify('Program deleted.');
+              nav.reset({ name: 'programs' });
+            }}
+          >
+            Delete
+          </Btn>
+          <Btn variant="ghost" className="btn-full" onClick={() => setConfirmDelete(false)}>
+            Keep it
+          </Btn>
+        </Sheet>
+      ) : null}
     </section>
   );
 }
 
-function clampInt(raw: string, min: number, max: number, fallback: number): number {
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-export function Payouts() {
-  const { state, setPayoutConnected } = useStore();
-  const example = payoutSplit(49);
-  return (
-    <section className="screen" data-screen="payouts">
-      <TopBar title="Sales and payouts" />
-      <p className="lede">One-time program sales. Forgely keeps 20% and pays out the rest.</p>
-      <div className="card split-card">
-        <p className="kicker">How a sale splits</p>
-        <div className="between">
-          <span>Example program</span>
-          <strong>{usd(49)}</strong>
-        </div>
-        <div className="between">
-          <span>Platform fee</span>
-          <strong>{usd(example.fee)}</strong>
-        </div>
-        <div className="between total">
-          <span>Creator payout</span>
-          <strong>{usd(example.creator)}</strong>
-        </div>
-        <p className="fine">This row is an illustration, not a real charge.</p>
-      </div>
-      <div className="card">
-        <p className="kicker">Payout account</p>
-        <strong>{state.payoutConnected ? 'Connected · sample account' : 'Not connected'}</strong>
-        <p className="fine">A real build would connect a payout provider. This toggle only lives on your phone.</p>
-        <Btn variant="ghost" onClick={() => setPayoutConnected(!state.payoutConnected)}>
-          {state.payoutConnected ? 'Disconnect sample account' : 'Connect sample account'}
-        </Btn>
-      </div>
-      <h2>Your programs</h2>
-      <div className="line-item column">
-        <strong>{state.draft.title || 'Untitled'}</strong>
-        <span>{state.draft.published ? 'Published' : 'Draft'} · {state.draft.price === 0 ? 'Free' : usd(state.draft.price)} · 0 sales · {usd(0)}</span>
-      </div>
-    </section>
-  );
-}

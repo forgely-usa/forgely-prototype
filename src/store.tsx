@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { DRAFT_ID, defaultDraft } from './data';
-import { defaultBio, getProgram, seedHistory, seedPrs, uid } from './logic';
+import { SEED_PROGRAM_ID, DRAFT_ID, blankDraft, defaultDraft, defaultMealPlan, seedDraft } from './data';
+import { defaultBio, getProgram, isMine, seedHistory, seedPrs, uid } from './logic';
 import type {
   Comment,
   CreatorDraft,
-  DraftExercise,
+  CreatorProfile,
+  Role,
   FeedPost,
   Persisted,
   PR,
@@ -60,7 +61,48 @@ export function initialState(): Persisted {
     payoutConnected: false,
     progressPhotos: [],
     draft: structuredClone(defaultDraft),
+    extraDrafts: {},
+    creator: defaultCreator(),
+    creatorSeeded: false,
   };
+}
+
+export function defaultCreator(): CreatorProfile {
+  return {
+    setup: false,
+    displayName: '',
+    handle: '',
+    bio: '',
+    goals: [],
+    styles: [],
+    equipment: [],
+    levels: ['beginner', 'intermediate'],
+    payoutName: '',
+    payoutCadence: 'monthly',
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeDraft(raw: any, fallback: CreatorDraft): CreatorDraft {
+  const base = blankDraft();
+  const merged: CreatorDraft = { ...base, ...(raw ?? {}) };
+  const legacy = raw ?? {};
+  if (!Array.isArray(raw?.sessions) || !raw.sessions.length) {
+    merged.sessions = [
+      {
+        id: 'draft-sess-a',
+        name: legacy.dayName || 'Day 1',
+        focus: legacy.dayFocus || '',
+        exercises: Array.isArray(legacy.exercises) && legacy.exercises.length ? legacy.exercises : fallback.sessions[0]?.exercises ?? [],
+      },
+    ];
+  }
+  if (!Array.isArray(merged.tags)) merged.tags = [];
+  const planOk = Array.isArray(merged.mealPlan) && merged.mealPlan.length === 7 && merged.mealPlan.every((day) => Array.isArray(day) && day.length === 4);
+  if (!planOk) merged.mealPlan = defaultMealPlan();
+  if (typeof merged.mealPrep !== 'string') merged.mealPrep = '';
+  for (const key of ['dayName', 'dayFocus', 'exercises'] as const) delete (merged as unknown as Record<string, unknown>)[key];
+  return merged;
 }
 
 function loadState(): Persisted {
@@ -75,11 +117,10 @@ function loadState(): Persisted {
       ...parsed,
       profile: { ...base.profile, ...parsed.profile },
       notifs: { ...base.notifs, ...parsed.notifs },
-      draft: {
-        ...base.draft,
-        ...parsed.draft,
-        exercises: parsed.draft?.exercises?.length ? parsed.draft.exercises : base.draft.exercises,
-      },
+      draft: normalizeDraft(parsed.draft ?? base.draft, base.draft),
+      extraDrafts: Object.fromEntries(Object.entries(parsed.extraDrafts ?? {}).map(([id, draft]) => [id, normalizeDraft(draft, base.draft)])),
+      creator: { ...base.creator, ...(parsed.creator ?? {}) },
+      creatorSeeded: parsed.creatorSeeded ?? false,
       progressPhotos: parsed.progressPhotos ?? [],
       userPosts: parsed.userPosts ?? [],
       prs: parsed.prs ?? [],
@@ -125,11 +166,14 @@ type StoreValue = {
   hidePost: (postId: string) => void;
   blockAuthor: (authorId: string) => void;
   addPost: (post: FeedPost) => void;
-  patchDraft: (patch: Partial<Omit<CreatorDraft, 'exercises'>>) => void;
-  patchDraftExercise: (id: string, patch: Partial<DraftExercise>) => void;
-  addDraftExercise: (exercise: DraftExercise) => void;
-  removeDraftExercise: (id: string) => void;
-  setPublished: (published: boolean) => void;
+  updateDraft: (id: string, update: (draft: CreatorDraft) => CreatorDraft) => void;
+  patchDraft: (patch: Partial<CreatorDraft>, id?: string) => void;
+  setPublished: (published: boolean, id?: string) => void;
+  addProgram: (id: string, draft: CreatorDraft) => void;
+  deleteProgram: (id: string) => void;
+  patchCreator: (patch: Partial<CreatorProfile>) => void;
+  completeCreatorSetup: (creator: CreatorProfile) => void;
+  setRole: (role: Role) => void;
   patchNotifs: (patch: Partial<Persisted['notifs']>) => void;
   setPayoutConnected: (connected: boolean) => void;
   setProfilePhoto: (photo?: string) => void;
@@ -186,9 +230,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     patchProfile: (patch) => setState((current) => ({ ...current, profile: { ...current.profile, ...patch } })),
     startProgram: (programId, price, weeks, purchase = false) => {
       setState((current) => {
-        const owned = current.ownedIds.includes(programId) || programId === DRAFT_ID;
+        const owned = current.ownedIds.includes(programId) || isMine(current, programId);
         if (price > 0 && !owned && !purchase) return current;
-        const program = getProgram(current.draft, current.profile.name, programId);
+        const program = getProgram(current, programId);
         const switching = current.activeProgramId !== programId;
         const week = Math.min(weeks, Math.max(1, switching ? Math.min(4, weeks) : current.week));
         const hasLogs = Object.keys(current.logs).some((key) => key.startsWith(`${programId}:`));
@@ -204,7 +248,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     setWeek: (week) => {
       setState((current) => {
-        const program = getProgram(current.draft, current.profile.name, current.activeProgramId);
+        const program = getProgram(current, current.activeProgramId);
         const max = program?.weeks ?? 12;
         return { ...current, week: Math.min(max, Math.max(1, Math.round(week))) };
       });
@@ -315,29 +359,67 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ...current, userPosts: [post, ...current.userPosts] };
       });
     },
-    patchDraft: (patch) => {
-      setState((current) => ({ ...current, draft: { ...current.draft, ...patch, exercises: current.draft.exercises } }));
+updateDraft: (id, update) => {
+      setState((current) => {
+        if (id === DRAFT_ID) return { ...current, draft: update(current.draft) };
+        const found = current.extraDrafts[id];
+        if (!found) return current;
+        return { ...current, extraDrafts: { ...current.extraDrafts, [id]: update(found) } };
+      });
     },
-    patchDraftExercise: (id, patch) => {
-      setState((current) => ({
-        ...current,
-        draft: {
-          ...current.draft,
-          exercises: current.draft.exercises.map((exercise) => (exercise.id === id ? { ...exercise, ...patch } : exercise)),
-        },
-      }));
+    patchDraft: (patch, id = DRAFT_ID) => {
+      setState((current) => {
+        if (id === DRAFT_ID) return { ...current, draft: { ...current.draft, ...patch } };
+        const found = current.extraDrafts[id];
+        if (!found) return current;
+        return { ...current, extraDrafts: { ...current.extraDrafts, [id]: { ...found, ...patch } } };
+      });
     },
-    addDraftExercise: (exercise) => {
-      setState((current) => ({ ...current, draft: { ...current.draft, exercises: [...current.draft.exercises, exercise] } }));
+    setPublished: (published, id = DRAFT_ID) => {
+      setState((current) => {
+        if (id === DRAFT_ID) return { ...current, draft: { ...current.draft, published } };
+        const found = current.extraDrafts[id];
+        if (!found) return current;
+        return { ...current, extraDrafts: { ...current.extraDrafts, [id]: { ...found, published } } };
+      });
     },
-    removeDraftExercise: (id) => {
-      setState((current) => ({
-        ...current,
-        draft: { ...current.draft, exercises: current.draft.exercises.filter((exercise) => exercise.id !== id) },
-      }));
+    addProgram: (id, draft) => {
+      setState((current) => ({ ...current, extraDrafts: { ...current.extraDrafts, [id]: draft } }));
     },
-    setPublished: (published) => setState((current) => ({ ...current, draft: { ...current.draft, published } })),
-    patchNotifs: (patch) => setState((current) => ({ ...current, notifs: { ...current.notifs, ...patch } })),
+    deleteProgram: (id) => {
+      setState((current) => {
+        if (id === DRAFT_ID || !current.extraDrafts[id]) return current;
+        const next = { ...current.extraDrafts };
+        delete next[id];
+        return { ...current, extraDrafts: next, activeProgramId: current.activeProgramId === id ? null : current.activeProgramId };
+      });
+    },
+    patchCreator: (patch) => setState((current) => ({ ...current, creator: { ...current.creator, ...patch } })),
+    completeCreatorSetup: (creator) => {
+      setState((current) => {
+        const name = creator.displayName.trim() || current.profile.name;
+        const seeded = current.creatorSeeded;
+        const extra = seeded ? current.extraDrafts : { ...current.extraDrafts, [SEED_PROGRAM_ID]: seedDraft() };
+        const level = creator.levels.includes('advanced') && creator.levels.length === 1 ? 'advanced' : creator.levels.includes('beginner') && creator.levels.length === 1 ? 'new' : 'some';
+        return {
+          ...current,
+          onboarded: true,
+          creator: { ...creator, setup: true, displayName: name },
+          creatorSeeded: true,
+          extraDrafts: extra,
+          profile: {
+            ...current.profile,
+            name,
+            role: 'creator',
+            bio: creator.bio.trim() || current.profile.bio,
+            experience: current.onboarded ? current.profile.experience : level,
+          },
+          prs: current.onboarded ? current.prs : seedPrs(level),
+        };
+      });
+    },
+    setRole: (role) => setState((current) => ({ ...current, profile: { ...current.profile, role } })),
+        patchNotifs: (patch) => setState((current) => ({ ...current, notifs: { ...current.notifs, ...patch } })),
     setPayoutConnected: (connected) => setState((current) => ({ ...current, payoutConnected: connected })),
     setProfilePhoto: (photo) => {
       setState((current) => {

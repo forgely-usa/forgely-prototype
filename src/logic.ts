@@ -1,3 +1,4 @@
+import { creatorSamplePosts } from './creatorData';
 import { DRAFT_ID, draftToProgram, people, posts, programs, recipes, recipesById } from './data';
 import type {
   CreatorDraft,
@@ -153,22 +154,40 @@ export function seedPrs(experience: Experience): PR[] {
   ];
 }
 
-export function catalog(draft: CreatorDraft, name: string): Program[] {
-  const list = [...programs];
-  if (draft.published) list.unshift(draftToProgram(draft, name));
-  return list;
+export type DraftHolder = Pick<Persisted, 'draft' | 'extraDrafts' | 'profile'>;
+
+export function draftList(holder: Pick<Persisted, 'draft' | 'extraDrafts'>): { id: string; draft: CreatorDraft }[] {
+  return [{ id: DRAFT_ID, draft: holder.draft }, ...Object.entries(holder.extraDrafts ?? {}).map(([id, draft]) => ({ id, draft }))];
 }
 
-export function getProgram(draft: CreatorDraft, name: string, id: string | null): Program | undefined {
+export function draftById(holder: Pick<Persisted, 'draft' | 'extraDrafts'>, id: string): CreatorDraft | undefined {
+  if (id === DRAFT_ID) return holder.draft;
+  return holder.extraDrafts?.[id];
+}
+
+export function isMine(holder: Pick<Persisted, 'draft' | 'extraDrafts'>, id: string): boolean {
+  return Boolean(draftById(holder, id));
+}
+
+export function catalog(holder: DraftHolder): Program[] {
+  const mine = draftList(holder)
+    .filter((item) => item.draft.published)
+    .map((item) => draftToProgram(item.id, item.draft, holder.profile.name));
+  return [...mine, ...programs];
+}
+
+export function getProgram(holder: DraftHolder, id: string | null): Program | undefined {
   if (!id) return undefined;
-  if (id === DRAFT_ID) return draftToProgram(draft, name);
+  const draft = draftById(holder, id);
+  if (draft) return draftToProgram(id, draft, holder.profile.name);
   return programs.find((program) => program.id === id);
 }
 
-export function programsForCreator(creatorId: string, draft: CreatorDraft, name: string): Program[] {
-  const list = [...programs];
-  if (creatorId === 'me' || draft.published) list.unshift(draftToProgram(draft, name));
-  return list.filter((program) => program.creatorId === creatorId);
+export function programsForCreator(creatorId: string, holder: DraftHolder): Program[] {
+  const mine = draftList(holder)
+    .filter((item) => creatorId === 'me' || item.draft.published)
+    .map((item) => draftToProgram(item.id, item.draft, holder.profile.name));
+  return [...mine, ...programs].filter((program) => program.creatorId === creatorId);
 }
 
 export function getPerson(profile: Profile, id: string): Person {
@@ -486,14 +505,27 @@ export function allComments(post: FeedPost, extra: Persisted['extraComments']) {
   return [...post.comments, ...(extra[post.id] ?? [])];
 }
 
-export function feedFor(state: Pick<Persisted, 'userPosts' | 'hiddenPostIds' | 'blockedAuthorIds'>, programId: string): FeedPost[] {
-  return [...state.userPosts.filter((post) => post.programId === programId), ...posts.filter((post) => post.programId === programId)]
+export function feedFor(
+  state: Pick<Persisted, 'userPosts' | 'hiddenPostIds' | 'blockedAuthorIds'> & Partial<Pick<Persisted, 'draft' | 'extraDrafts'>>,
+  programId: string,
+): FeedPost[] {
+  const draft = state.draft ? draftById({ draft: state.draft, extraDrafts: state.extraDrafts ?? {} }, programId) : undefined;
+  const sample = draft?.published ? creatorSamplePosts(programId, draft.title, draft) : [];
+  return [
+    ...state.userPosts.filter((post) => post.programId === programId),
+    ...sample,
+    ...posts.filter((post) => post.programId === programId),
+  ]
     .filter((post) => !state.hiddenPostIds.includes(post.id) && !state.blockedAuthorIds.includes(post.authorId))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 }
 
-export function findPost(userPosts: FeedPost[], id: string): FeedPost | undefined {
-  return userPosts.find((post) => post.id === id) ?? posts.find((post) => post.id === id);
+export function findPost(userPosts: FeedPost[], id: string, holder?: Pick<Persisted, 'draft' | 'extraDrafts'>): FeedPost | undefined {
+  const own = userPosts.find((post) => post.id === id) ?? posts.find((post) => post.id === id);
+  if (own || !id.startsWith('cs:')) return own;
+  const programId = id.split(':')[1] ?? '';
+  const draft = holder ? draftById(holder, programId) : undefined;
+  return creatorSamplePosts(programId, draft?.title ?? '', draft).find((post) => post.id === id);
 }
 
 export function loadLine(weight: number, reps: number): string {

@@ -6,12 +6,14 @@ import { Feed, PostDetail } from './screens/Feed';
 import { Grocery, Recipe } from './screens/Meals';
 import { Onboarding, Splash } from './screens/Onboarding';
 import { Notifications, Profile } from './screens/Profile';
-import { Payouts, Studio } from './screens/Studio';
+import { CreatorCommunity, CreatorProfileScreen, CreatorSettings, CreatorSetup, Dashboard, Earnings, Programs, RoleChoice } from './screens/Creator';
+import { Studio } from './screens/Studio';
 import { Day, Today, Week } from './screens/Today';
 import { Workout } from './screens/Workout';
 import { NavProvider } from './nav';
 import { StoreProvider, useStore, type Celebration } from './store';
 import type { Screen } from './types';
+import { DRAFT_ID } from './data';
 
 export function App() {
   return (
@@ -49,16 +51,24 @@ function Shell() {
       post: 'Post',
       notifications: 'Notifications',
       studio: 'Studio',
-      payouts: 'Payouts',
+      payouts: 'Earnings',
+      role: 'Welcome',
+      creatorSetup: 'Creator setup',
+      creatorSettings: 'Creator settings',
+      dashboard: 'Dashboard',
+      programs: 'Programs',
+      earnings: 'Earnings',
     };
     document.title = `${titles[nav.screen.name]} · Forgely`;
   }, [nav.screen]);
 
+  const creatorTheme = (store.state.profile.role === 'creator' && store.state.onboarded) || nav.screen.name === 'creatorSetup';
+
   return (
     <div className="stage">
-      <div className="phone">
+      <div className={`phone ${creatorTheme ? 'creator' : ''}`}>
         <div key={screenKey(nav.screen)} className={`scroll ${showTabs ? 'has-tabs' : ''}`} data-motion={nav.motion}>
-          {renderScreen(nav.screen)}
+          {renderScreen(nav.screen, store.state.profile.role)}
         </div>
         {showTabs ? <TabBar /> : null}
         {store.storageWarning ? <p className="storage-banner">This phone is out of room for more photos.</p> : null}
@@ -73,7 +83,7 @@ function Shell() {
   );
 }
 
-function renderScreen(screen: Screen) {
+function renderScreen(screen: Screen, role: string) {
   switch (screen.name) {
     case 'splash':
       return <Splash />;
@@ -84,11 +94,11 @@ function renderScreen(screen: Screen) {
     case 'discover':
       return <Discover />;
     case 'feed':
-      return <Feed />;
+      return role === 'creator' ? <CreatorCommunity /> : <Feed />;
     case 'grocery':
       return <Grocery />;
     case 'profile':
-      return <Profile />;
+      return role === 'creator' ? <CreatorProfileScreen /> : <Profile />;
     case 'week':
       return <Week />;
     case 'day':
@@ -108,9 +118,20 @@ function renderScreen(screen: Screen) {
     case 'notifications':
       return <Notifications />;
     case 'studio':
-      return <Studio />;
+      return <Studio key={screen.programId ?? DRAFT_ID} programId={screen.programId ?? DRAFT_ID} />;
     case 'payouts':
-      return <Payouts />;
+    case 'earnings':
+      return <Earnings />;
+    case 'role':
+      return <RoleChoice />;
+    case 'creatorSetup':
+      return <CreatorSetup />;
+    case 'creatorSettings':
+      return <CreatorSettings />;
+    case 'dashboard':
+      return <Dashboard />;
+    case 'programs':
+      return <Programs />;
     default: {
       const neverScreen: never = screen;
       return neverScreen;

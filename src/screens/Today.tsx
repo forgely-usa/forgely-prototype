@@ -25,7 +25,7 @@ function greeting() {
 export function Today() {
   const { state, toggleMeal, setMealPhoto, notify } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   const today = weekdayIndex();
   const alertsOn = state.notifs.plan || state.notifs.social || state.notifs.updates || state.notifs.grocery;
 
@@ -184,7 +184,7 @@ export function Today() {
 export function Week() {
   const { state, setWeek } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   if (!program) {
     return (
       <section className="screen" data-screen="week">
@@ -233,7 +233,7 @@ export function Week() {
 export function Day({ dayIndex }: { dayIndex: number }) {
   const { state, toggleMeal, setMealPhoto, notify } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   const day = program?.days[dayIndex];
   if (!program || !day) {
     return (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Avatar, Btn, Empty, Icon, Plate, Sheet, TopBar } from '../components';
+import { Avatar, Btn, CreatorBadge, Empty, Icon, Plate, Sheet, TopBar } from '../components';
 import { recipes } from '../data';
 import { allComments, feedFor, findPost, getPerson, getProgram, uid } from '../logic';
 import { useNav } from '../nav';
@@ -9,7 +9,7 @@ import type { Comment, FeedPost } from '../types';
 export function Feed() {
   const { state, toggleKudos, notify } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   const [composer, setComposer] = useState(false);
   const [personId, setPersonId] = useState<string | null>(null);
   if (!program) {
@@ -65,7 +65,7 @@ export function Feed() {
   );
 }
 
-function PostCard({
+export function PostCard({
   post,
   pressed,
   onKudos,
@@ -89,7 +89,10 @@ function PostCard({
         <button type="button" className="person-btn" onClick={onPerson}>
           <Avatar person={person} photo={person.id === 'me' ? state.profilePhoto : undefined} />
           <span>
-            <strong>{person.name}</strong>
+            <strong>
+              {person.name}
+              {person.kind === 'creator' ? <CreatorBadge small /> : null}
+            </strong>
             <small>
               {post.pinned ? 'Pinned · ' : ''}
               {post.time}
@@ -196,7 +199,7 @@ function PersonSheet({ personId, onClose, onBlock }: { personId: string; onClose
 export function PostDetail({ postId }: { postId: string }) {
   const { state, toggleKudos, addComment, hidePost, blockAuthor, notify } = useStore();
   const nav = useNav();
-  const post = findPost(state.userPosts, postId);
+  const post = findPost(state.userPosts, postId, state);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [menu, setMenu] = useState(false);

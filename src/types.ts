@@ -70,6 +70,9 @@ export type Program = {
   includes: string[];
   cover: { from: string; to: string };
   days: TrainingDay[];
+  tags?: string[];
+  mealPrep?: string;
+  freePreview?: boolean;
 };
 
 export type Person = {
@@ -113,6 +116,14 @@ export type DraftExercise = {
   sets: number;
   reps: string;
   restSec: number;
+  note?: string;
+};
+
+export type DraftSession = {
+  id: string;
+  name: string;
+  focus: string;
+  exercises: DraftExercise[];
 };
 
 export type CreatorDraft = {
@@ -120,20 +131,36 @@ export type CreatorDraft = {
   tagline: string;
   description: string;
   goal: Goal;
+  tags: string[];
   level: Level;
   weeks: number;
   daysPerWeek: number;
   equipment: Equipment;
   price: number;
   published: boolean;
-  dayName: string;
-  dayFocus: string;
-  exercises: DraftExercise[];
+  freePreview: boolean;
+  discountCode: string;
+  sessions: DraftSession[];
+  mealPlan: string[][];
+  mealPrep: string;
   recipeName: string;
   recipeMinutes: number;
   recipeServings: number;
   recipeIngredients: string;
   recipeSteps: string;
+};
+
+export type CreatorProfile = {
+  setup: boolean;
+  displayName: string;
+  handle: string;
+  bio: string;
+  goals: string[];
+  styles: string[];
+  equipment: string[];
+  levels: Level[];
+  payoutName: string;
+  payoutCadence: 'weekly' | 'monthly';
 };
 
 export type Profile = {
@@ -193,6 +220,9 @@ export type Persisted = {
   profilePhoto?: string;
   progressPhotos: string[];
   draft: CreatorDraft;
+  extraDrafts: Record<string, CreatorDraft>;
+  creator: CreatorProfile;
+  creatorSeeded: boolean;
 };
 
 export type Screen =
@@ -212,7 +242,13 @@ export type Screen =
   | { name: 'creator'; creatorId: string }
   | { name: 'post'; postId: string }
   | { name: 'notifications' }
-  | { name: 'studio' }
-  | { name: 'payouts' };
+  | { name: 'studio'; programId?: string }
+  | { name: 'payouts' }
+  | { name: 'role' }
+  | { name: 'creatorSetup' }
+  | { name: 'creatorSettings' }
+  | { name: 'dashboard' }
+  | { name: 'programs' }
+  | { name: 'earnings' };
 
-export type TabName = 'today' | 'discover' | 'feed' | 'grocery' | 'profile';
+export type TabName = 'today' | 'discover' | 'feed' | 'grocery' | 'profile' | 'dashboard' | 'programs' | 'earnings';

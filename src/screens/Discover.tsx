@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Avatar, Btn, Cover, Empty, Icon, Sheet, TopBar } from '../components';
-import { DRAFT_ID } from '../data';
+import { specialtyLabel } from '../creatorData';
 import {
   DIET_LABEL,
   EQUIPMENT_LABEL,
@@ -11,6 +11,7 @@ import {
   feedFor,
   getPerson,
   getProgram,
+  isMine,
   payoutSplit,
   programsForCreator,
   recipeForMeal,
@@ -28,7 +29,7 @@ export function Discover() {
   const [goal, setGoal] = useState<Goal | 'all'>('all');
   const [level, setLevel] = useState<Level | 'all'>('all');
   const [price, setPrice] = useState<PriceFilter>('all');
-  const list = catalog(state.draft, state.profile.name).filter((program) => {
+  const list = catalog(state).filter((program) => {
     if (goal !== 'all' && program.goal !== goal) return false;
     if (level !== 'all' && program.level !== level) return false;
     if (price === 'free' && program.price !== 0) return false;
@@ -69,6 +70,7 @@ export function Discover() {
                 <p className="muted">
                   {program.weeks} wk · {LEVEL_LABEL[program.level]} · {GOAL_LABEL[program.goal]}
                 </p>
+                {program.tags?.length ? <p className="muted tags-line">{program.tags.map(specialtyLabel).join(' · ')}</p> : null}
               </div>
             </button>
           );
@@ -90,7 +92,7 @@ function Filter({ label, on, onClick }: { label: string; on: boolean; onClick: (
 export function ProgramDetail({ programId }: { programId: string }) {
   const { state, startProgram, notify } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, programId);
+  const program = getProgram(state, programId);
   const [tab, setTab] = useState<'overview' | 'training' | 'meals'>('overview');
   const [confirm, setConfirm] = useState(false);
   if (!program) {
@@ -102,7 +104,7 @@ export function ProgramDetail({ programId }: { programId: string }) {
     );
   }
   const creator = getPerson(state.profile, program.creatorId);
-  const owned = state.ownedIds.includes(program.id) || program.id === DRAFT_ID;
+  const owned = state.ownedIds.includes(program.id) || isMine(state, program.id);
   const active = state.activeProgramId === program.id;
   const preview = feedFor(state, program.id).slice(0, 2);
 
@@ -241,7 +243,7 @@ function Overview({ program, preview, onOpenFeed }: { program: Program; preview:
 export function Checkout({ programId }: { programId: string }) {
   const { state, startProgram, notify } = useStore();
   const nav = useNav();
-  const program = getProgram(state.draft, state.profile.name, programId);
+  const program = getProgram(state, programId);
   if (!program) {
     return (
       <section className="screen" data-screen="checkout">
@@ -303,7 +305,7 @@ export function CreatorPage({ creatorId }: { creatorId: string }) {
   const { state } = useStore();
   const nav = useNav();
   const person = getPerson(state.profile, creatorId);
-  const list = programsForCreator(creatorId, state.draft, state.profile.name);
+  const list = programsForCreator(creatorId, state);
   return (
     <section className="screen" data-screen="creator">
       <TopBar title={person.name} />

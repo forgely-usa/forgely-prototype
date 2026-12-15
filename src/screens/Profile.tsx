@@ -14,13 +14,14 @@ import {
   weekdayIndex,
 } from '../logic';
 import { useNav } from '../nav';
+import { SwitchRoleCard } from './Creator';
 import { useStore } from '../store';
 
 export function Profile() {
   const store = useStore();
   const nav = useNav();
   const { state } = store;
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   const [editing, setEditing] = useState(false);
   const sessions = loggedSessions(state.logs);
   const meals = eatenMeals(state.meals);
@@ -165,6 +166,7 @@ export function Profile() {
           Share latest photo
         </Btn>
       ) : null}
+      <SwitchRoleCard />
       <div className="stack link-list">
         <button type="button" onClick={() => nav.push({ name: 'notifications' })}>
           Notifications <Icon name="chevron" size={16} />
@@ -195,7 +197,7 @@ export function Profile() {
 
 export function Notifications() {
   const { state, patchNotifs } = useStore();
-  const program = getProgram(state.draft, state.profile.name, state.activeProgramId);
+  const program = getProgram(state, state.activeProgramId);
   const today = program?.days[weekdayIndex()];
   const items = [
     state.notifs.plan
