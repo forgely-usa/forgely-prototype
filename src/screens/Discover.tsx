@@ -219,7 +219,7 @@ function Overview({ program, preview, onOpenFeed }: { program: Program; preview:
           <li key={item}>{item}</li>
         ))}
       </ul>
-      {program.price > 0 ? <p className="fine">One-time purchase. Creators keep 80%.</p> : <p className="fine">Free to follow.</p>}
+      {program.price > 0 ? <p className="fine">One-time purchase.</p> : <p className="fine">Free to follow.</p>}
       {preview.length ? (
         <div className="card">
           <p className="kicker">On this program</p>
