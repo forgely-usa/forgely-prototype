@@ -12,7 +12,6 @@ import {
   getPerson,
   getProgram,
   isMine,
-  payoutSplit,
   programsForCreator,
   recipeForMeal,
   usd,
@@ -253,7 +252,6 @@ export function Checkout({ programId }: { programId: string }) {
     );
   }
   const owned = state.ownedIds.includes(program.id);
-  const split = payoutSplit(program.price);
   const creator = getPerson(state.profile, program.creatorId);
   return (
     <section className="screen" data-screen="checkout">
@@ -276,13 +274,9 @@ export function Checkout({ programId }: { programId: string }) {
               <span>Program</span>
               <strong>{usd(program.price)}</strong>
             </div>
-            <div className="between">
-              <span>Forgely fee · 20%</span>
-              <strong>{usd(split.fee)}</strong>
-            </div>
             <div className="between total">
-              <span>{creator.name.split(' ')[0]} earns</span>
-              <strong>{usd(split.creator)}</strong>
+              <span>Total</span>
+              <strong>{usd(program.price)}</strong>
             </div>
           </div>
           <Btn
