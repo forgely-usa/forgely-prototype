@@ -173,12 +173,16 @@ export function Profile() {
         <button type="button" onClick={() => nav.push({ name: 'notifications' })}>
           Notifications <Icon name="chevron" size={16} />
         </button>
-        <button type="button" onClick={() => nav.push({ name: 'studio' })}>
-          Creator studio <Icon name="chevron" size={16} />
-        </button>
-        <button type="button" onClick={() => nav.push({ name: 'payouts' })}>
-          Sales and payouts <Icon name="chevron" size={16} />
-        </button>
+        {state.profile.role === 'creator' ? (
+          <>
+            <button type="button" onClick={() => nav.push({ name: 'studio' })}>
+              Creator studio <Icon name="chevron" size={16} />
+            </button>
+            <button type="button" onClick={() => nav.push({ name: 'payouts' })}>
+              Sales and payouts <Icon name="chevron" size={16} />
+            </button>
+          </>
+        ) : null}
         <button type="button" onClick={() => nav.push({ name: 'onboarding' })}>
           Edit setup <Icon name="chevron" size={16} />
         </button>
